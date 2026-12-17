@@ -319,8 +319,8 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
     <tr>
       <td colSpan={6} className="py-2">
         <form onSubmit={save} className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-contact-form>
-          <Input list="contact-roles" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Role" aria-label="Role" required />
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" aria-label="Name" required />
+          <Input list="contact-roles" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Role" aria-label="Role" required />
           <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" aria-label="Email" />
           <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone" aria-label="Phone" />
           <Select value={form.reportsToId} onChange={(e) => setForm({ ...form, reportsToId: e.target.value })} aria-label="Reports to">
@@ -365,8 +365,8 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
         {contacts.length > 0 && (
           <thead>
             <tr className="text-left text-xs text-neutral-500 dark:text-neutral-400">
-              <th className="py-1 pr-3 font-medium">Role</th>
               <th className="py-1 pr-3 font-medium">Name</th>
+              <th className="py-1 pr-3 font-medium">Role</th>
               <th className="py-1 pr-3 font-medium">Email</th>
               <th className="py-1 pr-3 font-medium">Phone</th>
               <th className="py-1 pr-3 font-medium">{hasNotes && "Notes"}</th>
@@ -387,10 +387,10 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
                         └
                       </span>
                     )}
-                    {c.role}
+                    {c.name}
                   </span>
                 </td>
-                <td className="py-1.5 pr-3">{c.name}</td>
+                <td className="py-1.5 pr-3">{c.role}</td>
                 <td className="py-1.5 pr-3">
                   {c.email && (
                     <a href={`mailto:${c.email}`} className="text-blue-600 hover:underline dark:text-blue-400">
