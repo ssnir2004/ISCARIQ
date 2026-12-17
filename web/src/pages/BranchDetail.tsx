@@ -233,7 +233,7 @@ function DetailsSection({ branch, onSaved }: { branch: Branch; onSaved: (b: Bran
   );
 }
 
-const EMPTY_CONTACT = { role: "", name: "", email: "", phone: "", notes: "", reportsToId: "", schaeffler: false };
+const EMPTY_CONTACT = { role: "", name: "", email: "", phone: "", mobile: "", notes: "", reportsToId: "", schaeffler: false };
 
 // The contacts as a management tree: each contact followed by the people who
 // report to it, with its depth. Contacts whose manager is gone are roots.
@@ -278,7 +278,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
   const [error, setError] = useState<string | null>(null);
 
   function start(c?: BranchContact) {
-    setForm(c ? { role: c.role, name: c.name, email: c.email ?? "", phone: c.phone ?? "", notes: c.notes ?? "", reportsToId: c.reportsToId ?? "", schaeffler: !!c.schaeffler } : EMPTY_CONTACT);
+    setForm(c ? { role: c.role, name: c.name, email: c.email ?? "", phone: c.phone ?? "", mobile: c.mobile ?? "", notes: c.notes ?? "", reportsToId: c.reportsToId ?? "", schaeffler: !!c.schaeffler } : EMPTY_CONTACT);
     setEditing(c ? c.id : "new");
     setError(null);
   }
@@ -291,6 +291,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
       name: form.name.trim(),
       email: form.email.trim() || null,
       phone: form.phone.trim() || null,
+      mobile: form.mobile.trim() || null,
       notes: form.notes.trim() || null,
       reportsToId: form.reportsToId || null,
       schaeffler: form.schaeffler,
@@ -319,12 +320,13 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
   const managers = tree.filter(({ contact }) => !team.has(contact.id));
   const formRow = (
     <tr>
-      <td colSpan={6} className="py-2">
-        <form onSubmit={save} className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-contact-form>
+      <td colSpan={7} className="py-2">
+        <form onSubmit={save} className="grid grid-cols-2 gap-2 lg:grid-cols-5" data-contact-form>
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" aria-label="Name" required />
           <Input list="contact-roles" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Role" aria-label="Role" required />
           <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" aria-label="Email" />
           <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone" aria-label="Phone" />
+          <Input value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} placeholder="Mobile" aria-label="Mobile" />
           <Select value={form.reportsToId} onChange={(e) => setForm({ ...form, reportsToId: e.target.value })} aria-label="Reports to">
             <option value="">Reports to: — (top level)</option>
             {managers.map(({ contact: m, depth }) => (
@@ -341,7 +343,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             placeholder="Notes"
             aria-label="Notes"
-            className="col-span-2 lg:col-span-1"
+            className="col-span-2"
           />
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-1.5 text-sm whitespace-nowrap text-neutral-700 dark:text-neutral-300">
@@ -378,6 +380,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
               <th className="py-1 pr-3 font-medium">Role</th>
               <th className="py-1 pr-3 font-medium">Email</th>
               <th className="py-1 pr-3 font-medium">Phone</th>
+              <th className="py-1 pr-3 font-medium">Mobile</th>
               <th className="py-1 pr-3 font-medium">{hasNotes && "Notes"}</th>
               <th />
             </tr>
@@ -417,6 +420,9 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
                   )}
                 </td>
                 <td className="py-1.5 pr-3 whitespace-nowrap">{c.phone}</td>
+                <td className="py-1.5 pr-3 whitespace-nowrap" data-contact-mobile>
+                  {c.mobile}
+                </td>
                 <td dir="auto" className="max-w-xs py-1.5 pr-3 text-xs whitespace-pre-line text-neutral-600 dark:text-neutral-400" data-contact-notes>
                   {c.notes}
                 </td>

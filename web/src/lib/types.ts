@@ -65,6 +65,7 @@ export interface BranchContact {
   name: string;
   email?: string | null;
   phone?: string | null;
+  mobile?: string | null;
   notes?: string | null;
   // Works at Schaeffler rather than at the ISCAR branch.
   schaeffler?: boolean;

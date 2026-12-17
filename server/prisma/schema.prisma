@@ -55,6 +55,7 @@ model BranchContact {
   name        String
   email       String?
   phone       String?
+  mobile      String?
   notes       String?
   // Works at Schaeffler (the customer) rather than at the ISCAR branch.
   schaeffler  Boolean         @default(false)
