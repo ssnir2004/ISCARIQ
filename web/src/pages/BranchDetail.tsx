@@ -4,6 +4,7 @@ import { api, ApiError } from "../lib/api";
 import { useResource } from "../lib/useResource";
 import { BRANCH_REGIONS, COUNTRY_OPTIONS, countryName, plantCountry } from "../lib/countries";
 import { Flag } from "../components/Flag";
+import schaefflerLogo from "../assets/schaeffler-ina-logo.png";
 import type { Branch, BranchContact, BranchNote, Plant } from "../lib/types";
 import { Button, Card, Input, Label, Select, Textarea } from "../components/ui";
 
@@ -232,7 +233,7 @@ function DetailsSection({ branch, onSaved }: { branch: Branch; onSaved: (b: Bran
   );
 }
 
-const EMPTY_CONTACT = { role: "", name: "", email: "", phone: "", notes: "", reportsToId: "" };
+const EMPTY_CONTACT = { role: "", name: "", email: "", phone: "", notes: "", reportsToId: "", schaeffler: false };
 
 // The contacts as a management tree: each contact followed by the people who
 // report to it, with its depth. Contacts whose manager is gone are roots.
@@ -277,7 +278,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
   const [error, setError] = useState<string | null>(null);
 
   function start(c?: BranchContact) {
-    setForm(c ? { role: c.role, name: c.name, email: c.email ?? "", phone: c.phone ?? "", notes: c.notes ?? "", reportsToId: c.reportsToId ?? "" } : EMPTY_CONTACT);
+    setForm(c ? { role: c.role, name: c.name, email: c.email ?? "", phone: c.phone ?? "", notes: c.notes ?? "", reportsToId: c.reportsToId ?? "", schaeffler: !!c.schaeffler } : EMPTY_CONTACT);
     setEditing(c ? c.id : "new");
     setError(null);
   }
@@ -292,6 +293,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
       phone: form.phone.trim() || null,
       notes: form.notes.trim() || null,
       reportsToId: form.reportsToId || null,
+      schaeffler: form.schaeffler,
     };
     try {
       if (editing === "new") await api.post("/branch-contacts", { branchId: branch.id, ...body });
@@ -339,8 +341,15 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             placeholder="Notes"
             aria-label="Notes"
-            className="col-span-2"
+            className="col-span-2 lg:col-span-1"
           />
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-1.5 text-sm whitespace-nowrap text-neutral-700 dark:text-neutral-300">
+              <input type="checkbox" checked={form.schaeffler} onChange={(e) => setForm({ ...form, schaeffler: e.target.checked })} aria-label="Schaeffler" />
+              <img src={schaefflerLogo} alt="" className="h-5 w-5 rounded-sm bg-white object-contain" />
+              Schaeffler
+            </label>
+          </div>
           <div className="flex gap-1">
             <Button type="submit">Save</Button>
             <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
@@ -388,6 +397,15 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
                       </span>
                     )}
                     {c.name}
+                    {c.schaeffler && (
+                      <img
+                        src={schaefflerLogo}
+                        alt="Schaeffler"
+                        title="Schaeffler"
+                        className="h-5 w-5 shrink-0 self-center rounded-sm bg-white object-contain ring-1 ring-neutral-200 dark:ring-neutral-700"
+                        data-contact-schaeffler
+                      />
+                    )}
                   </span>
                 </td>
                 <td className="py-1.5 pr-3">{c.role}</td>

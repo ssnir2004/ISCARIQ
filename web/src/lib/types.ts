@@ -66,6 +66,8 @@ export interface BranchContact {
   email?: string | null;
   phone?: string | null;
   notes?: string | null;
+  // Works at Schaeffler rather than at the ISCAR branch.
+  schaeffler?: boolean;
   // The contact this one reports to (same branch), for the management tree.
   reportsToId?: string | null;
   position: number;
