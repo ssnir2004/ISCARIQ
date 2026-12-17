@@ -56,6 +56,8 @@ model BranchContact {
   email       String?
   phone       String?
   notes       String?
+  // Works at Schaeffler (the customer) rather than at the ISCAR branch.
+  schaeffler  Boolean         @default(false)
   reportsTo   BranchContact?  @relation("ContactReports", fields: [reportsToId], references: [id], onDelete: SetNull)
   reportsToId String?
   reports     BranchContact[] @relation("ContactReports")
