@@ -60,6 +60,7 @@ const contactFields = {
   name: z.string().trim().min(1, "Enter the name").max(200),
   email: z.string().trim().max(200).nullable().optional(),
   phone: z.string().trim().max(100).nullable().optional(),
+  mobile: z.string().trim().max(100).nullable().optional(),
   notes: z.string().trim().max(2000).nullable().optional(),
   schaeffler: z.boolean().optional(),
   reportsToId: z.string().min(1).nullable().optional(),
