@@ -8,7 +8,7 @@ import type { Branch, BranchContact, BranchNote, Plant } from "../lib/types";
 import { Button, Card, Input, Label, Select, Textarea } from "../components/ui";
 
 // One ISCAR branch: its details (country, address, manager, phone, email),
-// contacts by role, the Schaeffler plants in its country, and general
+// contacts by role (as a management tree, with notes), the Schaeffler plants in its country, and general
 // information notes.
 
 const ROLE_SUGGESTIONS = ["Branch Manager", "Sales Manager", "Key Account Manager", "Product Manager", "Application Engineer", "Technical Support", "Customer Service"];
@@ -232,7 +232,42 @@ function DetailsSection({ branch, onSaved }: { branch: Branch; onSaved: (b: Bran
   );
 }
 
-const EMPTY_CONTACT = { role: "", name: "", email: "", phone: "" };
+const EMPTY_CONTACT = { role: "", name: "", email: "", phone: "", notes: "", reportsToId: "" };
+
+// The contacts as a management tree: each contact followed by the people who
+// report to it, with its depth. Contacts whose manager is gone are roots.
+function contactTree(contacts: BranchContact[]): { contact: BranchContact; depth: number }[] {
+  const ids = new Set(contacts.map((c) => c.id));
+  const reports = new Map<string | null, BranchContact[]>();
+  for (const c of contacts) {
+    const key = c.reportsToId && ids.has(c.reportsToId) ? c.reportsToId : null;
+    reports.set(key, [...(reports.get(key) ?? []), c]);
+  }
+  const out: { contact: BranchContact; depth: number }[] = [];
+  const seen = new Set<string>();
+  const walk = (key: string | null, depth: number) => {
+    for (const c of reports.get(key) ?? []) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.push({ contact: c, depth });
+      walk(c.id, depth + 1);
+    }
+  };
+  walk(null, 0);
+  // A cycle (which the server prevents) would leave contacts out; list them.
+  for (const c of contacts) if (!seen.has(c.id)) out.push({ contact: c, depth: 0 });
+  return out;
+}
+
+// A contact and everyone who reports to it, directly or not.
+function teamOf(contacts: BranchContact[], id: string): Set<string> {
+  const team = new Set([id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const c of contacts) if (c.reportsToId && team.has(c.reportsToId) && !team.has(c.id)) (team.add(c.id), (grew = true));
+  }
+  return team;
+}
 
 function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () => void }) {
   const contacts = branch.contacts ?? [];
@@ -242,7 +277,7 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
   const [error, setError] = useState<string | null>(null);
 
   function start(c?: BranchContact) {
-    setForm(c ? { role: c.role, name: c.name, email: c.email ?? "", phone: c.phone ?? "" } : EMPTY_CONTACT);
+    setForm(c ? { role: c.role, name: c.name, email: c.email ?? "", phone: c.phone ?? "", notes: c.notes ?? "", reportsToId: c.reportsToId ?? "" } : EMPTY_CONTACT);
     setEditing(c ? c.id : "new");
     setError(null);
   }
@@ -250,7 +285,14 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
   async function save(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    const body = { role: form.role.trim(), name: form.name.trim(), email: form.email.trim() || null, phone: form.phone.trim() || null };
+    const body = {
+      role: form.role.trim(),
+      name: form.name.trim(),
+      email: form.email.trim() || null,
+      phone: form.phone.trim() || null,
+      notes: form.notes.trim() || null,
+      reportsToId: form.reportsToId || null,
+    };
     try {
       if (editing === "new") await api.post("/branch-contacts", { branchId: branch.id, ...body });
       else await api.patch(`/branch-contacts/${editing}`, body);
@@ -268,14 +310,37 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
   }
 
   const roles = [...new Set([...ROLE_SUGGESTIONS, ...contacts.map((c) => c.role)])];
+  const tree = contactTree(contacts);
+  const hasNotes = contacts.some((c) => c.notes);
+  // A contact can't report to itself or to anyone in its own team.
+  const team = editing && editing !== "new" ? teamOf(contacts, editing) : new Set<string>();
+  const managers = tree.filter(({ contact }) => !team.has(contact.id));
   const formRow = (
     <tr>
-      <td colSpan={5} className="py-2">
-        <form onSubmit={save} className="grid grid-cols-2 gap-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]" data-contact-form>
+      <td colSpan={6} className="py-2">
+        <form onSubmit={save} className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-contact-form>
           <Input list="contact-roles" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} placeholder="Role" aria-label="Role" required />
           <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Name" aria-label="Name" required />
           <Input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="Email" aria-label="Email" />
           <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="Phone" aria-label="Phone" />
+          <Select value={form.reportsToId} onChange={(e) => setForm({ ...form, reportsToId: e.target.value })} aria-label="Reports to">
+            <option value="">Reports to: — (top level)</option>
+            {managers.map(({ contact: m, depth }) => (
+              <option key={m.id} value={m.id}>
+                Reports to: {"\u00a0\u00a0".repeat(depth)}
+                {m.name} | {m.role}
+              </option>
+            ))}
+          </Select>
+          <Textarea
+            dir="auto"
+            rows={1}
+            value={form.notes}
+            onChange={(e) => setForm({ ...form, notes: e.target.value })}
+            placeholder="Notes"
+            aria-label="Notes"
+            className="col-span-2"
+          />
           <div className="flex gap-1">
             <Button type="submit">Save</Button>
             <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
@@ -304,17 +369,27 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
               <th className="py-1 pr-3 font-medium">Name</th>
               <th className="py-1 pr-3 font-medium">Email</th>
               <th className="py-1 pr-3 font-medium">Phone</th>
+              <th className="py-1 pr-3 font-medium">{hasNotes && "Notes"}</th>
               <th />
             </tr>
           </thead>
         )}
         <tbody>
-          {contacts.map((c) =>
+          {tree.map(({ contact: c, depth }) =>
             editing === c.id ? (
               <Fragment key={c.id}>{formRow}</Fragment>
             ) : (
-              <tr key={c.id} className="group border-t border-neutral-100 dark:border-neutral-800" data-contact={c.name}>
-                <td className="py-1.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">{c.role}</td>
+              <tr key={c.id} className="group border-t border-neutral-100 dark:border-neutral-800" data-contact={c.name} data-depth={depth}>
+                <td className="py-1.5 pr-3 font-medium text-neutral-900 dark:text-neutral-100">
+                  <span className="flex items-baseline gap-1.5" style={{ paddingLeft: `${depth * 1.25}rem` }}>
+                    {depth > 0 && (
+                      <span aria-hidden className="text-neutral-400 dark:text-neutral-500">
+                        └
+                      </span>
+                    )}
+                    {c.role}
+                  </span>
+                </td>
                 <td className="py-1.5 pr-3">{c.name}</td>
                 <td className="py-1.5 pr-3">
                   {c.email && (
@@ -324,6 +399,9 @@ function ContactsSection({ branch, onChanged }: { branch: Branch; onChanged: () 
                   )}
                 </td>
                 <td className="py-1.5 pr-3 whitespace-nowrap">{c.phone}</td>
+                <td dir="auto" className="max-w-xs py-1.5 pr-3 text-xs whitespace-pre-line text-neutral-600 dark:text-neutral-400" data-contact-notes>
+                  {c.notes}
+                </td>
                 <td className="py-1.5 text-right whitespace-nowrap">
                   <span className="opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                     <button type="button" onClick={() => start(c)} className="px-1.5 text-xs text-blue-600 hover:underline dark:text-blue-400">
