@@ -65,6 +65,9 @@ export interface BranchContact {
   name: string;
   email?: string | null;
   phone?: string | null;
+  notes?: string | null;
+  // The contact this one reports to (same branch), for the management tree.
+  reportsToId?: string | null;
   position: number;
 }
 

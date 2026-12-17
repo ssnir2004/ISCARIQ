@@ -51,21 +51,39 @@ export const branchRouter = crudRouter({
   orderBy: [{ position: "asc" }, { name: "asc" }],
 });
 
-// A branch's contacts: POST { branchId, role, name, email?, phone? } (added
-// last), PATCH /:id, DELETE /:id.
+// A branch's contacts: POST { branchId, role, name, email?, phone?, notes?,
+// reportsToId? } (added last), PATCH /:id, DELETE /:id. Deleting a manager
+// leaves the people who reported to them without a manager.
 export const branchContactRouter = Router();
 const contactFields = {
   role: z.string().trim().min(1, "Enter the role").max(100),
   name: z.string().trim().min(1, "Enter the name").max(200),
   email: z.string().trim().max(200).nullable().optional(),
   phone: z.string().trim().max(100).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  reportsToId: z.string().min(1).nullable().optional(),
 };
+
+// A contact reports to another contact of the same branch, and never to
+// itself or to someone who (indirectly) reports to it.
+async function reportsToError(branchId: string, contactId: string | null, reportsToId: string | null | undefined): Promise<string | null> {
+  if (!reportsToId) return null;
+  const all = await prisma.branchContact.findMany({ where: { branchId }, select: { id: true, reportsToId: true } });
+  const parent = new Map(all.map((c) => [c.id, c.reportsToId]));
+  if (!parent.has(reportsToId)) return "The manager must be a contact of the same branch";
+  for (let id: string | null | undefined = reportsToId, steps = 0; id && steps <= all.length; id = parent.get(id), steps++) {
+    if (id === contactId) return "A contact can't report to itself or to someone who reports to it";
+  }
+  return null;
+}
 
 branchContactRouter.post("/", async (req, res) => {
   const parsed = z.object({ branchId: z.string().min(1), ...contactFields }).safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid contact" });
   const branch = await prisma.branch.findUnique({ where: { id: parsed.data.branchId }, select: { id: true } });
   if (!branch) return res.status(404).json({ error: "Branch not found" });
+  const invalid = await reportsToError(parsed.data.branchId, null, parsed.data.reportsToId);
+  if (invalid) return res.status(400).json({ error: invalid });
   const last = await prisma.branchContact.aggregate({ where: { branchId: parsed.data.branchId }, _max: { position: true } });
   res.status(201).json(await prisma.branchContact.create({ data: { ...parsed.data, position: (last._max.position ?? -1) + 1 } }));
 });
@@ -73,6 +91,10 @@ branchContactRouter.post("/", async (req, res) => {
 branchContactRouter.patch("/:id", async (req, res) => {
   const parsed = z.object(contactFields).partial().safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid contact" });
+  const contact = await prisma.branchContact.findUnique({ where: { id: req.params.id }, select: { branchId: true } });
+  if (!contact) return res.status(404).json({ error: "Not found" });
+  const invalid = await reportsToError(contact.branchId, req.params.id, parsed.data.reportsToId);
+  if (invalid) return res.status(400).json({ error: invalid });
   const { count } = await prisma.branchContact.updateMany({ where: { id: req.params.id }, data: parsed.data });
   if (count === 0) return res.status(404).json({ error: "Not found" });
   res.json(await prisma.branchContact.findUnique({ where: { id: req.params.id } }));

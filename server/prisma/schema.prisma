@@ -45,16 +45,21 @@ model Branch {
   notes       BranchNote[]
 }
 
-// A contact person at a branch, by role (e.g. Sales Manager).
+// A contact person at a branch, by role (e.g. Sales Manager), optionally
+// reporting to another contact of the same branch (the management tree).
 model BranchContact {
-  id       String @id @default(cuid())
-  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  branchId String
-  role     String
-  name     String
-  email    String?
-  phone    String?
-  position Int    @default(0)
+  id          String          @id @default(cuid())
+  branch      Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  branchId    String
+  role        String
+  name        String
+  email       String?
+  phone       String?
+  notes       String?
+  reportsTo   BranchContact?  @relation("ContactReports", fields: [reportsToId], references: [id], onDelete: SetNull)
+  reportsToId String?
+  reports     BranchContact[] @relation("ContactReports")
+  position    Int             @default(0)
 
   @@index([branchId])
 }
