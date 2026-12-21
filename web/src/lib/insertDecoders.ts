@@ -31,27 +31,76 @@ const squash = (s: string) => s.toUpperCase().replace(/\s+/g, "");
 // The ISO 1832 base shared by CBN, ceramic and PCD inserts (e.g. CNGA 120408).
 const ISO_BASE = "ISO insert (shape, clearance, tolerance, type, size, thickness, corner radius — see the Carbide code key)";
 
-// ISO 1832 carbide insert, e.g. WNMG 080408 E-GN. Spaces after the shape
-// letters separate parts like dashes (so "080408 SF" is chipformer SF, not
-// cutting edge S); the cutting edge letter stands alone.
+// ISO 1832 carbide insert, e.g. WNMG 080408 E-GN, or its inch (ANSI) form,
+// e.g. TCMT 32.51-M3P or TCMT 3-2-M3P. Spaces after the shape letters separate
+// parts like dashes (so "080408 SF" is chipformer SF, not cutting edge S); the
+// cutting edge letter stands alone. A trailing ISCAR grade (e.g. IC8250) is
+// read apart.
 function decodeIsoInsert(text: string): Decoded | null {
-  const d = text.toUpperCase().trim().replace(/^([A-Z]{4})\s+/, "$1").replace(/\s+/g, "-").replace(/-+/g, "-");
+  const graded = text.trim().match(/^(.+?)\s+(I[A-Z]\d{1,4}[A-Z]?)$/i);
+  const grade = graded ? [{ title: "Grade", code: graded[2].toUpperCase(), text: `ISCAR grade ${graded[2].toUpperCase()}` }] : [];
+  const d = (graded ? graded[1] : text).toUpperCase().trim().replace(/^([A-Z]{4})\s+/, "$1").replace(/\s+/g, "-").replace(/-+/g, "-");
+  const letters = (m: RegExpMatchArray) => [
+    { title: "1 · Shape", code: m[1] },
+    { title: "2 · Clearance angle", code: m[2] },
+    { title: "3 · Tolerance", code: m[3] },
+    { title: "4 · Type", code: m[4] },
+  ];
+  const tail = (edge?: string, chip?: string) => [
+    ...(edge ? [{ title: "8 · Cutting edge (optional)", code: edge }] : []),
+    ...(chip ? [{ title: "9 · Chipformer", code: chip }] : []),
+    ...grade,
+  ];
   const m = d.match(/^([A-Z])([A-Z])([A-Z])([A-Z])(\d{2})(T\d|\d{2})(\d{2})-?([FETS](?=-|$))?-?(.+)?$/);
-  if (!m) return null;
+  if (m) {
+    return {
+      kind: "ISO insert",
+      parts: [
+        ...letters(m),
+        { title: "5 · Cutting edge length", code: m[5], text: `Cutting edge length ${mm(m[5])}` },
+        { title: "6 · Thickness", code: m[6] },
+        { title: "7 · Corner radius", code: m[7] },
+        ...tail(m[8], m[9]),
+      ],
+    };
+  }
+  const inch = decodeAnsiSize(d);
+  if (!inch) return null;
   return {
-    kind: "ISO insert",
+    kind: "ISO insert (inch)",
     parts: [
-      { title: "1 · Shape", code: m[1] },
-      { title: "2 · Clearance angle", code: m[2] },
-      { title: "3 · Tolerance", code: m[3] },
-      { title: "4 · Type", code: m[4] },
-      { title: "5 · Cutting edge length", code: m[5], text: `Cutting edge length ${mm(m[5])}` },
-      { title: "6 · Thickness", code: m[6] },
-      { title: "7 · Corner radius", code: m[7] },
-      ...(m[8] ? [{ title: "8 · Cutting edge (optional)", code: m[8] }] : []),
-      ...(m[9] ? [{ title: "9 · Chipformer", code: m[9] }] : []),
+      ...letters(inch.m),
+      { title: "5 · Cutting edge length", code: inch.ic, text: `Inscribed circle ${inchText(ANSI_IC[inch.ic] ?? Number(inch.ic) / 8)}` },
+      { title: "6 · Thickness", code: inch.t, text: `Thickness ${inchText(Number(inch.t) / 16)}` },
+      ...(inch.r
+        ? [{ title: "7 · Corner radius", code: inch.r, text: inch.r === "0" ? "Corner radius 0 (sharp)" : `Corner radius ${inchText(ANSI_R[inch.r] ?? Number(inch.r) / 64)}` }]
+        : []),
+      ...tail(inch.edge, inch.chip),
     ],
   };
+}
+
+// The inch (ANSI) insert size: inscribed circle in 1/8", thickness in 1/16"
+// and corner radius in 1/64", written together (32.51, 432) or dashed (3-2,
+// 3-2-1); the corner radius may be left out of the dashed form.
+const IC = "1\\.2|1\\.5|1\\.8|2\\.5|[1-9]";
+const TH = "1\\.5|2\\.5|3\\.5|[1-9]";
+const RAD = "0|\\.2|\\.5|[1-8]";
+const ANSI_IC: Record<string, number> = { "1.2": 5 / 32, "1.5": 3 / 16, "1.8": 7 / 32, "2.5": 5 / 16 };
+const ANSI_R: Record<string, number> = { ".2": 0.004, ".5": 1 / 128 };
+const ANSI_COMPACT = new RegExp(`^([A-Z])([A-Z])([A-Z])([A-Z])-?(${IC})(${TH})(${RAD})(?:-?([FETS])(?=-|$))?(?:-(.+))?$`);
+const ANSI_DASHED = new RegExp(`^([A-Z])([A-Z])([A-Z])([A-Z])-?(${IC})-(${TH})(?:-(${RAD})(?=-|$))?(?:-([FETS])(?=-|$))?(?:-(.+))?$`);
+
+function decodeAnsiSize(d: string) {
+  const m = d.match(ANSI_COMPACT) ?? d.match(ANSI_DASHED);
+  return m ? { m, ic: m[5], t: m[6], r: m[7], edge: m[8], chip: m[9] } : null;
+}
+
+// An inch length as a fraction (3/8") with its millimetres.
+function inchText(inches: number) {
+  const den = [2, 4, 8, 16, 32, 64, 128].find((n) => Math.abs(inches * n - Math.round(inches * n)) < 1e-9);
+  const shown = den ? `${Math.round(inches * den)}/${den}"` : `${inches}"`;
+  return `${shown} (${Number((inches * 25.4).toFixed(3))} mm)`;
 }
 
 // CBN insert, e.g. CNGA 120408S (N) 2MT MF BI15HC (edge preparation may

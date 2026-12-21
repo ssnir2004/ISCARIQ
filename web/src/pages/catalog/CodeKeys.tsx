@@ -337,11 +337,25 @@ function remember(key: string, value: string) {
   }
 }
 
+// The "General" application tab: a designation of any application, whose
+// family and application are found by themselves.
+const ALL_TAB = "all";
+
+// Every family with a decoder in every application, each decoder once (the
+// first application listing it).
+function allFamilies(applications: Application[]) {
+  const seen = new Set<string>();
+  return searchable(applications)
+    .filter(({ type }) => !seen.has(type.decoder!) && !!seen.add(type.decoder!))
+    .map(({ app, type }) => ({ app, appName: app.name, type }));
+}
+
 export function CodeKeys() {
   const { data: applications } = useResource<Application>("/applications");
   const [chosen, setChosen] = useState<string | null>(() => read(LAST_TAB_KEY));
   const [chosenType, setChosenType] = useState<string | null>(() => read(LAST_TYPE_KEY));
-  const tab = applications.find((a) => a.id === chosen) ?? applications.find((a) => a.name.toLowerCase() === DEFAULT_TAB.toLowerCase()) ?? applications[0];
+  const all = chosen === ALL_TAB;
+  const tab = all ? undefined : (applications.find((a) => a.id === chosen) ?? applications.find((a) => a.name.toLowerCase() === DEFAULT_TAB.toLowerCase()) ?? applications[0]);
   const types = tab ? keyTypes(tab, applications) : [];
   const type = types.find((t) => t.id === chosenType) ?? types[0];
   // The designation search, and the designation picked from it for the open key.
@@ -456,8 +470,8 @@ export function CodeKeys() {
       </section>
       <Tabs
         label="Applications"
-        items={applications.map((a) => ({ id: a.id, label: a.name }))}
-        active={tab?.id}
+        items={[{ id: ALL_TAB, label: "General" }, ...applications.map((a) => ({ id: a.id, label: a.name }))]}
+        active={all ? ALL_TAB : tab?.id}
         onChoose={(id) => {
           setChosen(id);
           remember(LAST_TAB_KEY, id);
@@ -475,7 +489,32 @@ export function CodeKeys() {
           }}
         />
       )}
-      {type?.id === "general" && tab && <GeneralKey key={tab.id} app={tab} applications={applications} brands={brands} onOpen={(appId, typeId, text) => { open(appId, typeId); setPicked(text); }} />}
+      {all && (
+        <GeneralKey
+          key={ALL_TAB}
+          title="General code key"
+          scope=""
+          families={allFamilies(applications)}
+          brands={brands}
+          onOpen={(appId, typeId, text) => {
+            open(appId, typeId);
+            setPicked(text);
+          }}
+        />
+      )}
+      {type?.id === "general" && tab && (
+        <GeneralKey
+          key={tab.id}
+          title={`${PARTING_GROUP.includes(tab.name.trim().toLowerCase()) ? "Parting & grooving" : tab.name} code key`}
+          scope={PARTING_GROUP.includes(tab.name.trim().toLowerCase()) ? "parting or grooving" : tab.name}
+          families={generalFamilies(applications, tab.name.trim().toLowerCase())}
+          brands={brands}
+          onOpen={(appId, typeId, text) => {
+            open(appId, typeId);
+            setPicked(text);
+          }}
+        />
+      )}
       {type && type.id !== "general" && (
         <CodeKey
           key={`${type.settingKey}:${picked ?? ""}`}
@@ -518,13 +557,25 @@ function Tabs({ label, items, active, onChoose, small }: { label: string; items:
   );
 }
 
-// Type a parting, grooving or groove-turn designation (an insert or a tool,
-// with or without its grade) to see its family and each part's meaning.
-function GeneralKey({ app, applications, brands, onOpen }: { app: Application; applications: Application[]; brands: Brand[]; onOpen: (appId: string, typeId: string, text: string) => void }) {
+type Family = { app?: Application; appName: string; type: KeyType };
+
+// Type a designation of the given families (an insert or a tool, with or
+// without its grade) to see its family, its application and each part's
+// meaning.
+function GeneralKey({
+  title,
+  scope,
+  families,
+  brands,
+  onOpen,
+}: {
+  title: string;
+  scope: string;
+  families: Family[];
+  brands: Brand[];
+  onOpen: (appId: string, typeId: string, text: string) => void;
+}) {
   const [text, setText] = useState("");
-  const name = app.name.trim().toLowerCase();
-  const parting = PARTING_GROUP.includes(name);
-  const families = generalFamilies(applications, name);
   const examples = families
     .filter((f) => !GENERIC.has(f.type.decoder!))
     .slice(0, 5)
@@ -545,7 +596,7 @@ function GeneralKey({ app, applications, brands, onOpen }: { app: Application; a
   const matches = read.some((m) => !GENERIC.has(m.type.decoder!)) ? read.filter((m) => !GENERIC.has(m.type.decoder!)) : read;
   return (
     <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900" data-general-key>
-      <h2 className="mb-1 font-semibold text-neutral-900 dark:text-neutral-100">{parting ? "Parting & grooving" : app.name} code key</h2>
+      <h2 className="mb-1 font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
       <p className="mb-3 text-sm text-neutral-500 dark:text-neutral-400">Type an insert or tool designation of any family to see its family and what each part means.</p>
       <Input
         value={text}
@@ -556,13 +607,13 @@ function GeneralKey({ app, applications, brands, onOpen }: { app: Application; a
         autoFocus
       />
       {q.length >= 3 && matches.length === 0 && (
-        <p className="mt-3 text-sm text-red-600 dark:text-red-400">No {parting ? "parting or grooving" : app.name} family reads this designation.</p>
+        <p className="mt-3 text-sm text-red-600 dark:text-red-400">{scope ? `No ${scope} family reads this designation.` : "No family of any application reads this designation."}</p>
       )}
-      {matches.length > 1 && <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{matches.length} families read this designation: {matches.map((m) => m.type.label).join(" · ")}</p>}
+      {matches.length > 1 && <p className="mt-3 text-sm text-amber-700 dark:text-amber-400">{matches.length} families read this designation: {matches.map((m) => `${m.type.label} (${m.appName})`).join(" · ")}</p>}
       <div className="mt-3 space-y-3">
         {matches.map((m) => (
           <GeneralMatch
-            key={m.type.id}
+            key={`${m.appName}:${m.type.id}`}
             family={m.type.label}
             solution={GENERIC.has(m.type.decoder!) ? undefined : solutionOf(brands, m.type.label)}
             appName={m.appName}
